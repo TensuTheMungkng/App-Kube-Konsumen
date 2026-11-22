@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 import '../../../../core/widgets/custom_bottom_nav.dart';
 import '../../../../theme/app_colors.dart';
+import '../../chat/ui/order_chat_screen.dart';
+import '../../history/ui/history_screen.dart';
 import '../../notification/service/notification_service.dart';
 import '../../notification/ui/notification_screen.dart';
+import '../../order/ui/order_screen.dart';
 import '../../profile/service/profile_service.dart';
 import '../../profile/ui/profile_screen.dart';
+import '../../track/ui/track_screen.dart';
 import '../service/home_service.dart';
 
 import 'widgets/expense_card.dart';
@@ -81,6 +85,64 @@ class _HomeScreenState extends State<HomeScreen> {
     if (hour >= 11 && hour < 15) return 'Selamat Siang';
     if (hour >= 15 && hour < 18) return 'Selamat Sore';
     return 'Selamat Malam';
+  }
+
+  void _handleQuickReorder() {
+    if (_lastOrder == null) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const OrderScreen()),
+      ).then((_) => _loadDashboardData());
+      return;
+    }
+
+    final Map<dynamic, int> prefillQuantities = {};
+    final items = (_lastOrder!['order_items'] as List?) ?? [];
+    for (final item in items) {
+      final pid = item['product_id'];
+      final qty = (item['quantity'] as num?)?.toInt() ?? 0;
+      if (pid != null && qty > 0) {
+        prefillQuantities[pid] = (prefillQuantities[pid] ?? 0) + qty;
+      }
+    }
+
+    final prevAddress = _lastOrder!['delivery_address']?.toString();
+    final prevNotes = _lastOrder!['notes']?.toString();
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => OrderScreen(
+          initialQuantities: prefillQuantities,
+          initialAddress: prevAddress,
+          initialNotes: prevNotes,
+        ),
+      ),
+    ).then((_) => _loadDashboardData());
+  }
+
+  void _handleOpenAdminChat() {
+    final targetOrder = _activeOrder ?? _lastOrder;
+    final int? orderId = targetOrder?['id'] != null
+        ? int.tryParse(targetOrder!['id'].toString())
+        : null;
+    final String orderCode = orderId != null
+        ? (targetOrder!['order_code'] ?? '#$orderId').toString()
+        : '';
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => OrderChatScreen(
+          orderId: orderId,
+          orderCode: orderCode,
+          roomType: 'consumer_admin',
+          recipientName: 'Admin Kube',
+          recipientSubtitle: 'Layanan Pelanggan & Bantuan Mitra',
+          isOrderClosed: false,
+        ),
+      ),
+    );
   }
 
   @override
@@ -256,9 +318,7 @@ class _HomeScreenState extends State<HomeScreen> {
               // 1. Kartu Order Cepat (MITRA BARU jika belum pernah pesan)
               QuickReorderCard(
                 lastOrder: _lastOrder,
-                onActionTap: () {
-                  // Nanti diarahkan ke halaman Pesan / Checkout ulang
-                },
+                onActionTap: _handleQuickReorder,
               ),
               const SizedBox(height: 16),
 
@@ -267,7 +327,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 totalAmount: _monthlyTotal,
                 totalQty: _monthlyQty,
                 onDetailTap: () {
-                  // Nanti diarahkan ke tab Riwayat
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const HistoryScreen()),
+                  );
                 },
               ),
               const SizedBox(height: 16),
@@ -276,12 +339,21 @@ class _HomeScreenState extends State<HomeScreen> {
               TrackingCard(
                 activeOrder: _activeOrder,
                 onTrackTap: () {
-                  // Nanti diarahkan ke tab Lacak
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => TrackingScreen(
+                        initialOrderId: _activeOrder?['id'],
+                      ),
+                    ),
+                  ).then((_) => _loadDashboardData());
                 },
               ),
 
-              // 4. Kartu Bantuan & Komplain
-              const SupportCard(),
+              // 4. Kartu Bantuan & Komplain (Chat Admin)
+              SupportCard(
+                onChatTap: _handleOpenAdminChat,
+              ),
               const SizedBox(height: 16),
 
               // 5. Kartu Tips Operasional

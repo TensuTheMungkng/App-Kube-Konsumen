@@ -45,8 +45,7 @@ class OrderService {
         .toList();
   }
 
-  static Future<List> getSavedAddresses() =>
-      getConsumerAddresses();
+  static Future<List> getSavedAddresses() => getConsumerAddresses();
 
   /// Helper untuk menyinkronkan alamat utama ke tabel consumer_profiles
   static Future<void> syncPrimaryProfileAddress({
@@ -58,11 +57,12 @@ class OrderService {
     final user = _client.auth.currentUser;
     if (user == null) return;
 
-    final existing = await _client
-        .from('consumer_profiles')
-        .select('id, cafe_name')
-        .eq('user_id', user.id)
-        .maybeSingle();
+    final existing =
+        await _client
+            .from('consumer_profiles')
+            .select('id, cafe_name')
+            .eq('user_id', user.id)
+            .maybeSingle();
 
     final payload = <String, dynamic>{
       'address': address,
@@ -111,11 +111,12 @@ class OrderService {
       'longitude': longitude,
     };
 
-    final res = await _client
-        .from('consumer_addresses')
-        .insert(payload)
-        .select()
-        .single();
+    final res =
+        await _client
+            .from('consumer_addresses')
+            .insert(payload)
+            .select()
+            .single();
 
     if (setAsPrimaryProfile) {
       await syncPrimaryProfileAddress(
@@ -134,14 +135,13 @@ class OrderService {
     required String address,
     double? latitude,
     double? longitude,
-  }) =>
-      addConsumerAddress(
-        label: label,
-        address: address,
-        latitude: latitude,
-        longitude: longitude,
-        setAsPrimaryProfile: true,
-      );
+  }) => addConsumerAddress(
+    label: label,
+    address: address,
+    latitude: latitude,
+    longitude: longitude,
+    setAsPrimaryProfile: true,
+  );
 
   /// Ubah alamat (jika addressId == null, berarti berasal dari profil lama -> simpan ke consumer_addresses)
   static Future updateConsumerAddress({
@@ -163,32 +163,34 @@ class OrderService {
     Map<String, dynamic> resultMap;
 
     if (addressId != null && addressId.isNotEmpty) {
-      final res = await _client
-          .from('consumer_addresses')
-          .update({
-            'label': cleanLabel,
-            'address': cleanAddress,
-            'latitude': latitude,
-            'longitude': longitude,
-          })
-          .eq('id', addressId)
-          .eq('user_id', user.id)
-          .select()
-          .single();
+      final res =
+          await _client
+              .from('consumer_addresses')
+              .update({
+                'label': cleanLabel,
+                'address': cleanAddress,
+                'latitude': latitude,
+                'longitude': longitude,
+              })
+              .eq('id', addressId)
+              .eq('user_id', user.id)
+              .select()
+              .single();
       resultMap = Map<String, dynamic>.from(res as Map);
     } else {
       // Migrasi alamat lama yang sebelumnya hanya ada di consumer_profiles ke consumer_addresses
-      final res = await _client
-          .from('consumer_addresses')
-          .insert({
-            'user_id': user.id,
-            'label': cleanLabel,
-            'address': cleanAddress,
-            'latitude': latitude,
-            'longitude': longitude,
-          })
-          .select()
-          .single();
+      final res =
+          await _client
+              .from('consumer_addresses')
+              .insert({
+                'user_id': user.id,
+                'label': cleanLabel,
+                'address': cleanAddress,
+                'latitude': latitude,
+                'longitude': longitude,
+              })
+              .select()
+              .single();
       resultMap = Map<String, dynamic>.from(res as Map);
     }
 
@@ -334,18 +336,19 @@ class OrderService {
     final dbOrderId = orderMap['id'];
 
     try {
-      final orderItemsPayload = items.map((item) {
-        final qty = (item['quantity'] as num?) ?? 0;
-        final price = (item['price_per_unit'] as num?) ?? 0;
-        final subtotal = (item['subtotal'] as num?) ?? (qty * price);
-        return <String, dynamic>{
-          'order_id': dbOrderId,
-          'product_id': item['product_id'],
-          'quantity': qty,
-          'price_per_unit': price,
-          'subtotal': subtotal,
-        };
-      }).toList();
+      final orderItemsPayload =
+          items.map((item) {
+            final qty = (item['quantity'] as num?) ?? 0;
+            final price = (item['price_per_unit'] as num?) ?? 0;
+            final subtotal = (item['subtotal'] as num?) ?? (qty * price);
+            return <String, dynamic>{
+              'order_id': dbOrderId,
+              'product_id': item['product_id'],
+              'quantity': qty,
+              'price_per_unit': price,
+              'subtotal': subtotal,
+            };
+          }).toList();
 
       await _client.from('order_items').insert(orderItemsPayload);
     } on PostgrestException catch (e) {
@@ -356,10 +359,24 @@ class OrderService {
       rethrow;
     }
 
+    try {
+      await _client.from('notifications').insert({
+        'sender_id': user.id,
+        'consumer_id': user.id,
+        'category': 'order',
+        'title': 'Pesanan Berhasil Dibuat 🎉',
+        'message':
+            'Pesanan $orderCode senilai Rp. ${totalAmount.round()} berhasil dibuat dan menunggu konfirmasi admin.',
+        'reference_id': orderCode,
+        'is_read': false,
+      });
+    } catch (_) {
+    }
+
     return orderMap;
   }
 
-  /// Mengunggah foto bukti transfer ke bucket payment_proofs & mengubah status menjadi waiting_verification
+ 
   static Future<String> uploadPaymentProofAndConfirm({
     required dynamic orderId,
     required Uint8List fileBytes,
@@ -369,7 +386,9 @@ class OrderService {
     final path =
         'proof_${orderId}_${DateTime.now().millisecondsSinceEpoch}.$ext';
 
-    await _client.storage.from('payment_proofs').uploadBinary(
+    await _client.storage
+        .from('payment_proofs')
+        .uploadBinary(
           path,
           fileBytes,
           fileOptions: FileOptions(
@@ -381,10 +400,39 @@ class OrderService {
 
     final publicUrl = _client.storage.from('payment_proofs').getPublicUrl(path);
 
-    await _client.from('orders').update({
-      'payment_status': 'waiting_verification',
-      'payment_proof_url': publicUrl,
-    }).eq('id', orderId);
+    await _client
+        .from('orders')
+        .update({
+          'payment_status': 'waiting_verification',
+          'payment_proof_url': publicUrl,
+        })
+        .eq('id', orderId);
+
+        final user = _client.auth.currentUser;
+    if (user != null) {
+      try {
+        final orderInfo = await _client
+            .from('orders')
+            .select('order_code')
+            .eq('id', orderId)
+            .maybeSingle();
+        final code = (orderInfo?['order_code'] ?? '#$orderId').toString();
+
+        await _client.from('notifications').insert({
+          'sender_id': user.id,
+          'consumer_id': user.id,
+          'category': 'payment',
+          'title': 'Bukti Pembayaran Terkirim 🧾',
+          'message':
+              'Bukti pembayaran untuk pesanan $code telah diunggah dan sedang diverifikasi admin.',
+          'reference_id': code,
+          'is_read': false,
+        });
+      } catch (e) {
+        // ignore: avoid_print
+        print('Gagal insert notifikasi pembayaran: $e');
+      }
+    }
 
     return publicUrl;
   }

@@ -16,7 +16,7 @@ class HomeService {
 
     final consumerId = user.id;
 
-    // 0. Ambil daftar produk (id, name, unit_weight_kg, price) sesuai skema tabel products
+    // 0. Ambil daftar produk (id, name, unit_weight_kg, price)
     final Map<dynamic, Map<String, dynamic>> productMap = {};
     try {
       final productsList = await _client
@@ -27,7 +27,7 @@ class HomeService {
       }
     } catch (_) {}
 
-    // 1. Ambil 1 pesanan terakhir (untuk kartu Order Cepat)
+    // 1. Ambil 1 pesanan terakhir (untuk kartu Order Cepat & fallback Chat Admin)
     final rawLastOrder = await _client
         .from('orders')
         .select('''
@@ -35,6 +35,8 @@ class HomeService {
           order_code,
           created_at,
           total_amount,
+          delivery_address,
+          notes,
           status:order_status,
           order_items (
             quantity,

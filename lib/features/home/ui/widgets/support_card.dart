@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import '../../../../theme/app_colors.dart';
 
 class SupportCard extends StatelessWidget {
-  const SupportCard({super.key});
+  final VoidCallback? onChatTap;
+
+  const SupportCard({super.key, this.onChatTap});
 
   @override
   Widget build(BuildContext context) {
@@ -28,10 +30,10 @@ class SupportCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          Expanded(
+          const Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: const [
+              children: [
                 Text(
                   'Bantuan & Komplain',
                   style: TextStyle(
@@ -53,7 +55,7 @@ class SupportCard extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           OutlinedButton(
-            onPressed: () {},
+            onPressed: onChatTap,
             style: OutlinedButton.styleFrom(
               side: const BorderSide(color: AppColors.cerulean, width: 1.2),
               shape: RoundedRectangleBorder(

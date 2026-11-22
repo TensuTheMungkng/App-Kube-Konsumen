@@ -5,7 +5,7 @@ import '../../../../theme/app_colors.dart';
 import '../service/chat_service.dart';
 
 class OrderChatScreen extends StatefulWidget {
-  final int orderId;
+  final int? orderId;
   final String orderCode;
   final String roomType; // 'order_chat' (kurir) atau 'consumer_admin' (admin)
   final String recipientName;
@@ -15,7 +15,7 @@ class OrderChatScreen extends StatefulWidget {
 
   const OrderChatScreen({
     super.key,
-    required this.orderId,
+    this.orderId,
     required this.orderCode,
     required this.roomType,
     required this.recipientName,
@@ -45,12 +45,19 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
           'Titik lokasi sudah sesuai maps',
           'Ditunggu di depan kafe ya Pak',
         ]
-      : const [
-          'Mohon info status pesanan saya',
-          'Bukti pembayaran sudah saya unggah',
-          'Apakah pesanan sudah dijadwalkan?',
-          'Terima kasih Admin Kube!',
-        ];
+      : widget.orderId == null
+          ? const [
+              'Halo Admin, saya mitra baru ingin bertanya',
+              'Bagaimana cara pemesanan es kristal?',
+              'Apakah area outlet saya terjangkau pengiriman?',
+              'Terima kasih Admin Kube!',
+            ]
+          : const [
+              'Mohon info status pesanan saya',
+              'Bukti pembayaran sudah saya unggah',
+              'Apakah pesanan sudah dijadwalkan?',
+              'Terima kasih Admin Kube!',
+            ];
 
   @override
   void initState() {
@@ -124,6 +131,10 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final subtitleText = widget.orderCode.trim().isEmpty
+        ? widget.recipientSubtitle
+        : '${widget.orderCode} • ${widget.recipientSubtitle}';
+
     return Scaffold(
       backgroundColor: const Color(0xFFF1F5F9),
       appBar: AppBar(
@@ -169,7 +180,7 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
                     ),
                   ),
                   Text(
-                    '${widget.orderCode} •${widget.recipientSubtitle}',
+                    subtitleText,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -249,7 +260,7 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
                           Text(
                             _isCourierRoom
                                 ? 'Tanyakan posisi armada atau beri arahan lokasi pengiriman ke kurir.'
-                                : 'Hubungi Admin Kube untuk kendala pembayaran, stok, atau jadwal pengiriman.',
+                                : 'Hubungi Admin Kube untuk bantuan pemesanan, stok, pembayaran, atau kendala lainnya.',
                             textAlign: TextAlign.center,
                             style: const TextStyle(
                               fontSize: 12,
@@ -262,7 +273,6 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
                   );
                 }
 
-                // Tandai pesan baru masuk sebagai sudah dibaca & auto-scroll ke bawah
                 ChatService.markIncomingAsRead(
                   orderId: widget.orderId,
                   roomType: widget.roomType,
@@ -397,7 +407,6 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // Quick Chat Chips
                     SizedBox(
                       height: 44,
                       child: ListView.separated(
@@ -442,8 +451,6 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
                         },
                       ),
                     ),
-
-                    // TextField + Tombol Kirim
                     Padding(
                       padding: const EdgeInsets.fromLTRB(14, 2, 14, 10),
                       child: Row(

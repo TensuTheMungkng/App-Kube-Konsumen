@@ -3,33 +3,29 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../../core/widgets/custom_bottom_nav.dart';
 import '../../../../theme/app_colors.dart';
+import '../../home/ui/home_screen.dart';
 import '../../profile/service/profile_service.dart';
 import '../service/order_service.dart';
 import 'address_form_sheet.dart';
 import 'order_summary_screen.dart';
 
 class OrderScreen extends StatefulWidget {
-  const OrderScreen({super.key});
+  final Map<dynamic, int>? initialQuantities;
+  final String? initialAddress;
+  final String? initialNotes;
+
+  const OrderScreen({
+    super.key,
+    this.initialQuantities,
+    this.initialAddress,
+    this.initialNotes,
+  });
 
   @override
   State<OrderScreen> createState() => _OrderScreenState();
 }
 
 class _OrderScreenState extends State<OrderScreen> {
-  // Jadwal pengiriman
-  int _deliverySchedule = 0; // 0 = Kirim Sekarang (instant), 1 = Jadwalkan Harian (scheduled)
-  TimeOfDay _scheduledTime = const TimeOfDay(hour: 8, minute: 0);
-  String _scheduleFrequency = 'Setiap Hari';
-  int _scheduleDurationDays = 7;
-
-  final List<String> _frequencyOptions = [
-    'Setiap Hari',
-    'Senin - Jumat',
-    'Akhir Pekan (Sabtu - Minggu)',
-    '1x Jadwal Besok',
-  ];
-  final List<int> _durationOptions = [7, 14, 30];
-
   final TextEditingController _notesController = TextEditingController();
 
   // Data Pemesan & Multi-Alamat
@@ -66,6 +62,13 @@ class _OrderScreenState extends State<OrderScreen> {
   @override
   void initState() {
     super.initState();
+    // Pre-fill kuantitas dan catatan jika masuk lewat tombol "Pesan Lagi"
+    if (widget.initialQuantities != null) {
+      _quantities.addAll(widget.initialQuantities!);
+    }
+    if (widget.initialNotes != null && widget.initialNotes!.trim().isNotEmpty) {
+      _notesController.text = widget.initialNotes!.trim();
+    }
     _loadInitialData();
   }
 
@@ -73,6 +76,17 @@ class _OrderScreenState extends State<OrderScreen> {
   void dispose() {
     _notesController.dispose();
     super.dispose();
+  }
+
+  void _handleHeaderBack() {
+    if (Navigator.canPop(context)) {
+      Navigator.pop(context);
+    } else {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const HomeScreen()),
+      );
+    }
   }
 
   Future<void> _loadInitialData() async {
@@ -175,13 +189,26 @@ class _OrderScreenState extends State<OrderScreen> {
       _savedAddresses = combined;
 
       if (combined.isNotEmpty) {
-        final existingIndex = combined.indexWhere(
-          (e) =>
-              e['id'] == _selectedAddressId &&
-              e['address'] == _selectedAddressText,
-        );
+        // Jika datang dari "Pesan Lagi" dan punya alamat sebelumnya, cocokkan dulu
+        final targetAddr = widget.initialAddress?.trim();
+        int chosenIndex = -1;
+
+        if (targetAddr != null && targetAddr.isNotEmpty) {
+          chosenIndex = combined.indexWhere(
+            (e) => e['address'].toString().trim() == targetAddr,
+          );
+        }
+
+        if (chosenIndex == -1) {
+          chosenIndex = combined.indexWhere(
+            (e) =>
+                e['id'] == _selectedAddressId &&
+                e['address'] == _selectedAddressText,
+          );
+        }
+
         final chosen =
-            existingIndex != -1 ? combined[existingIndex] : combined.first;
+            chosenIndex != -1 ? combined[chosenIndex] : combined.first;
         _selectedAddressId = chosen['id'] as String?;
         _selectedAddressLabel = chosen['label'].toString();
         _selectedAddressText = chosen['address'].toString();
@@ -611,7 +638,6 @@ class _OrderScreenState extends State<OrderScreen> {
                                 ),
                               ),
                               const SizedBox(width: 4),
-                              // Aksi Ubah & Hapus
                               Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
@@ -719,26 +745,6 @@ class _OrderScreenState extends State<OrderScreen> {
         );
   }
 
-  String get _formattedTimeStr =>
-      '${_scheduledTime.hour.toString().padLeft(2, '0')}:${_scheduledTime.minute.toString().padLeft(2, '0')} WIB';
-
-  String get _scheduledSummaryText {
-    if (_scheduleFrequency == '1x Jadwal Besok') {
-      return '$_formattedTimeStr • 1x Jadwal Besok';
-    }
-    return '$_formattedTimeStr • $_scheduleFrequency ($_scheduleDurationDays Hari)';
-  }
-
-  Future<void> _pickScheduledTime() async {
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: _scheduledTime,
-    );
-    if (picked != null && mounted) {
-      setState(() => _scheduledTime = picked);
-    }
-  }
-
   Future<void> _submitOrder() async {
     if (_totalBag <= 0 || _isSubmitting || !_hasAnyStockAvailable) return;
 
@@ -796,8 +802,6 @@ class _OrderScreenState extends State<OrderScreen> {
         }
       }
 
-      final isScheduled = _deliverySchedule == 1;
-      final scheduledStr = isScheduled ? _scheduledSummaryText : null;
       final paymentMethodId = _selectedPaymentMethod!['id'] as int;
       final notesText = _notesController.text.trim();
       final orderTotal = _totalPrice;
@@ -806,17 +810,14 @@ class _OrderScreenState extends State<OrderScreen> {
         paymentMethodId: paymentMethodId,
         deliveryAddress: _selectedAddressText,
         deliveryAddressId: _selectedAddressId,
-        deliveryType: isScheduled ? 'scheduled' : 'instant',
-        scheduledTime: scheduledStr,
+        deliveryType: 'instant',
+        scheduledTime: null,
         totalAmount: orderTotal,
         items: selectedItemsPayload,
         notes: notesText.isEmpty ? null : notesText,
       );
 
       if (!mounted) return;
-
-      final scheduleLabel =
-          isScheduled ? 'Terjadwal ($scheduledStr)' : 'Kirim Sekarang';
 
       final selectedPaymentCopy =
           Map<String, dynamic>.from(_selectedPaymentMethod!);
@@ -840,7 +841,7 @@ class _OrderScreenState extends State<OrderScreen> {
             outletName: _selectedAddressLabel,
             outletAddress: _selectedAddressText,
             ordererInfo: _ordererInfo,
-            deliveryScheduleLabel: scheduleLabel,
+            deliveryScheduleLabel: 'Pengiriman Instan (Hari Ini)',
             paymentMethod: selectedPaymentCopy,
             orderedItems: summaryItems,
             totalAmount: orderTotal,
@@ -886,9 +887,7 @@ class _OrderScreenState extends State<OrderScreen> {
             size: 18,
             color: AppColors.black100,
           ),
-          onPressed: () {
-            if (Navigator.canPop(context)) Navigator.pop(context);
-          },
+          onPressed: _handleHeaderBack,
         ),
         title: Text(
           'Pesanan Baru',
@@ -907,176 +906,81 @@ class _OrderScreenState extends State<OrderScreen> {
           child: ListView(
             padding: const EdgeInsets.all(20),
             children: [
-              const Text(
-                'PILIHAN JADWAL PENGIRIMAN',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.black50,
-                  letterSpacing: 0.5,
+              // Info Layanan Pengiriman Instan
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.pattensBlue.withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: AppColors.cerulean.withValues(alpha: 0.3),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildScheduleTab(
-                      title: '⚡ Kirim Sekarang',
-                      isSelected: _deliverySchedule == 0,
-                      onTap: () => setState(() => _deliverySchedule = 0),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(9),
+                      decoration: BoxDecoration(
+                        color: AppColors.white,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(
+                        Icons.bolt_rounded,
+                        color: AppColors.cerulean,
+                        size: 22,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _buildScheduleTab(
-                      title: '📅 Jadwalkan Harian',
-                      isSelected: _deliverySchedule == 1,
-                      onTap: () => setState(() => _deliverySchedule = 1),
-                    ),
-                  ),
-                ],
-              ),
-              if (_deliverySchedule == 1) ...[
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: AppColors.pattensBlue.withValues(alpha: 0.45),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: AppColors.cerulean.withValues(alpha: 0.35),
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      InkWell(
-                        onTap: _pickScheduledTime,
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Text(
-                              'Jam Pengiriman Rutin',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.black70,
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.white,
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(
-                                  color:
-                                      AppColors.cerulean.withValues(alpha: 0.4),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Text(
+                                'Pengiriman Instan',
+                                style: GoogleFonts.inter(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.black100,
                                 ),
                               ),
-                              child: Row(
-                                children: [
-                                  Text(
-                                    _formattedTimeStr,
-                                    style: GoogleFonts.inter(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.bold,
-                                      color: AppColors.cerulean,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  const Icon(
-                                    Icons.access_time_rounded,
-                                    size: 15,
-                                    color: AppColors.cerulean,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'Pola Hari Pengiriman',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.black70,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: _frequencyOptions.map((freq) {
-                          final active = _scheduleFrequency == freq;
-                          return ChoiceChip(
-                            label: Text(
-                              freq,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: active
-                                    ? AppColors.white
-                                    : AppColors.black70,
-                              ),
-                            ),
-                            selected: active,
-                            selectedColor: AppColors.cerulean,
-                            backgroundColor: AppColors.white,
-                            onSelected: (_) {
-                              setState(() => _scheduleFrequency = freq);
-                            },
-                          );
-                        }).toList(),
-                      ),
-                      if (_scheduleFrequency != '1x Jadwal Besok') ...[
-                        const SizedBox(height: 12),
-                        const Text(
-                          'Durasi Langganan',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.black70,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          children: _durationOptions.map((days) {
-                            final active = _scheduleDurationDays == days;
-                            return Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: ChoiceChip(
-                                label: Text(
-                                  '$days Hari',
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.cerulean,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: const Text(
+                                  'Hari Ini',
                                   style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: active
-                                        ? AppColors.white
-                                        : AppColors.black70,
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppColors.white,
                                   ),
                                 ),
-                                selected: active,
-                                selectedColor: AppColors.cerulean,
-                                backgroundColor: AppColors.white,
-                                onSelected: (_) {
-                                  setState(
-                                    () => _scheduleDurationDays = days,
-                                  );
-                                },
                               ),
-                            );
-                          }).toList(),
-                        ),
-                      ],
-                    ],
-                  ),
+                            ],
+                          ),
+                          const SizedBox(height: 3),
+                          const Text(
+                            'Pesan hari ini langsung diproses dan dikirim hari ini juga ke lokasi outletmu.',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: AppColors.black70,
+                              height: 1.35,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
               const SizedBox(height: 20),
 
               Row(
@@ -1566,39 +1470,6 @@ class _OrderScreenState extends State<OrderScreen> {
     );
   }
 
-  Widget _buildScheduleTab({
-    required String title,
-    required bool isSelected,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration: BoxDecoration(
-          color: isSelected ? AppColors.cerulean : AppColors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isSelected
-                ? AppColors.cerulean
-                : AppColors.cerulean.withValues(alpha: 0.5),
-          ),
-        ),
-        child: Center(
-          child: Text(
-            title,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              color: isSelected ? AppColors.white : AppColors.cerulean,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildProductCard({
     required String title,
     required String subtitle,
@@ -1759,7 +1630,6 @@ class _OrderScreenState extends State<OrderScreen> {
                     ),
                   ),
                 ),
-                // Ketuk angka untuk input cepat jumlah sak (misal ketik 20)
                 InkWell(
                   onTap: isOutOfStock ? null : onTapQuantity,
                   borderRadius: BorderRadius.circular(8),
