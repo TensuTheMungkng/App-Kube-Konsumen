@@ -32,6 +32,7 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
   final TextEditingController _msgController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   bool _isSending = false;
+  int _lastMessageCount = 0;
 
   String get _currentUserId =>
       Supabase.instance.client.auth.currentUser?.id ?? '';
@@ -212,9 +213,10 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
                 }
 
                 if (snapshot.hasError) {
-                  return Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
+                  return SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(24),
+                    child: Center(
                       child: Text(
                         'Gagal memuat obrolan:\n${snapshot.error}',
                         textAlign: TextAlign.center,
@@ -229,47 +231,60 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
 
                 final messages = snapshot.data ?? [];
                 if (messages.isEmpty) {
-                  return Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(28),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(16),
-                            decoration: const BoxDecoration(
-                              color: AppColors.pattensBlue,
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.chat_bubble_outline_rounded,
-                              size: 36,
-                              color: AppColors.cerulean,
+                  _lastMessageCount = 0;
+                  return LayoutBuilder(
+                    builder: (context, constraints) {
+                      return SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: constraints.maxHeight,
+                          ),
+                          child: Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(28),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(16),
+                                    decoration: const BoxDecoration(
+                                      color: AppColors.pattensBlue,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const Icon(
+                                      Icons.chat_bubble_outline_rounded,
+                                      size: 36,
+                                      color: AppColors.cerulean,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    'Mulai Percakapan',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.black100,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    _isCourierRoom
+                                        ? 'Tanyakan posisi armada atau beri arahan lokasi pengiriman ke kurir.'
+                                        : 'Hubungi Admin Kube untuk bantuan pemesanan, stok, pembayaran, atau kendala lainnya.',
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.black50,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                          const SizedBox(height: 12),
-                          Text(
-                            'Mulai Percakapan',
-                            style: GoogleFonts.inter(
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.black100,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            _isCourierRoom
-                                ? 'Tanyakan posisi armada atau beri arahan lokasi pengiriman ke kurir.'
-                                : 'Hubungi Admin Kube untuk bantuan pemesanan, stok, pembayaran, atau kendala lainnya.',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: AppColors.black50,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                        ),
+                      );
+                    },
                   );
                 }
 
@@ -277,10 +292,16 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
                   orderId: widget.orderId,
                   roomType: widget.roomType,
                 );
-                _scrollToBottom();
+
+                // Auto-scroll hanya jika ada pesan baru masuk agar tidak mengganggu user saat scroll riwayat ke atas
+                if (messages.length > _lastMessageCount) {
+                  _lastMessageCount = messages.length;
+                  _scrollToBottom();
+                }
 
                 return ListView.builder(
                   controller: _scrollController,
+                  physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 16,
                     vertical: 14,
@@ -317,9 +338,8 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
                             bottomLeft: Radius.circular(isMe ? 14 : 4),
                             bottomRight: Radius.circular(isMe ? 4 : 14),
                           ),
-                          border: isMe
-                              ? null
-                              : Border.all(color: AppColors.alto),
+                          border:
+                              isMe ? null : Border.all(color: AppColors.alto),
                         ),
                         child: Column(
                           crossAxisAlignment: isMe
@@ -369,7 +389,8 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
                                     size: 12,
                                     color: isRead
                                         ? const Color(0xFFBAE6FD)
-                                        : AppColors.white.withValues(alpha: 0.75),
+                                        : AppColors.white
+                                            .withValues(alpha: 0.75),
                                   ),
                                 ],
                               ],
@@ -433,7 +454,8 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
                                 color: AppColors.pattensBlue,
                                 borderRadius: BorderRadius.circular(20),
                                 border: Border.all(
-                                  color: AppColors.cerulean.withValues(alpha: 0.3),
+                                  color:
+                                      AppColors.cerulean.withValues(alpha: 0.3),
                                 ),
                               ),
                               child: Center(
@@ -492,6 +514,7 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
                                       color: AppColors.cerulean),
                                 ),
                               ),
+                              onTap: _scrollToBottom,
                               onSubmitted: (_) => _handleSend(),
                             ),
                           ),

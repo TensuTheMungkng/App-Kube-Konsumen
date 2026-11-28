@@ -258,83 +258,94 @@ class _TrackingScreenState extends State<TrackingScreen> {
             ? const Center(
                 child: CircularProgressIndicator(color: AppColors.cerulean),
               )
-            : _orders.isEmpty
-                ? _buildEmptyState()
-                : RefreshIndicator(
-                    color: AppColors.cerulean,
-                    onRefresh: () => _loadTrackingOrders(),
-                    child: _buildTrackingContent(_orders[_selectedIndex]),
-                  ),
+            : RefreshIndicator(
+                color: AppColors.cerulean,
+                onRefresh: () => _loadTrackingOrders(),
+                child: _orders.isEmpty
+                    ? _buildEmptyState()
+                    : _buildTrackingContent(_orders[_selectedIndex]),
+              ),
       ),
       bottomNavigationBar: const CustomBottomNav(currentIndex: 2),
     );
   }
 
   Widget _buildEmptyState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: const BoxDecoration(
-                color: AppColors.pattensBlue,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.local_shipping_outlined,
-                size: 44,
-                color: AppColors.cerulean,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Belum Ada Pesanan Dilacak',
-              style: GoogleFonts.inter(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: AppColors.black100,
-              ),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'Buat pesanan es kristal terlebih dahulu untuk memantau status pengirimannya di sini.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: AppColors.black50),
-            ),
-            const SizedBox(height: 20),
-            ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.cerulean,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: const BoxDecoration(
+                        color: AppColors.pattensBlue,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.local_shipping_outlined,
+                        size: 44,
+                        color: AppColors.cerulean,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Belum Ada Pesanan Dilacak',
+                      style: GoogleFonts.inter(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.black100,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Buat pesanan es kristal terlebih dahulu untuk memantau status pengirimannya di sini.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 12, color: AppColors.black50),
+                    ),
+                    const SizedBox(height: 20),
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.cerulean,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 20, vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        elevation: 0,
+                      ),
+                      onPressed: () {
+                        Navigator.pushReplacement(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const OrderScreen()),
+                        );
+                      },
+                      icon: const Icon(Icons.add_shopping_cart_rounded,
+                          color: AppColors.white, size: 18),
+                      label: const Text(
+                        'Pesan Es Sekarang',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.white,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                elevation: 0,
-              ),
-              onPressed: () {
-                Navigator.pushReplacement(
-                  context,
-                  MaterialPageRoute(builder: (_) => const OrderScreen()),
-                );
-              },
-              icon: const Icon(Icons.add_shopping_cart_rounded,
-                  color: AppColors.white, size: 18),
-              label: const Text(
-                'Pesan Es Sekarang',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.white,
-                ),
               ),
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
@@ -361,7 +372,8 @@ class _TrackingScreenState extends State<TrackingScreen> {
     final List logs = (order['logs'] as List?)?.cast() ?? [];
 
     return ListView(
-      padding: const EdgeInsets.all(20),
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 96),
       children: [
         // 0. Daftar Semua Pesanan (Pemantauan Terpisah Per-Transaksi / Per-Produk)
         Row(
@@ -407,7 +419,7 @@ class _TrackingScreenState extends State<TrackingScreen> {
                       final p = it['products'] as Map?;
                       final pName = (p?['name'] ?? 'Es Kristal').toString();
                       final qty = it['quantity'] ?? 0;
-                      return '$pName ($qty Sak)';
+                      return '$pName ($qty Sak · $qty Kg)';
                     }).join(', ');
 
               return GestureDetector(
@@ -994,7 +1006,6 @@ class _TrackingScreenState extends State<TrackingScreen> {
             ),
           ),
         ],
-        const SizedBox(height: 24),
       ],
     );
   }

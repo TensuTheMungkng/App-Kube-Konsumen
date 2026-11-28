@@ -154,7 +154,8 @@ class _HomeScreenState extends State<HomeScreen> {
           color: AppColors.cerulean,
           onRefresh: _loadDashboardData,
           child: ListView(
-            padding: const EdgeInsets.all(20),
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 96),
             children: [
               // Header Logo, Notifikasi & Profile
               Row(
@@ -221,7 +222,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                 color: AppColors.white,
                                 shape: BoxShape.circle,
                                 border: Border.all(
-                                  color: AppColors.cerulean.withValues(alpha: 0.3),
+                                  color:
+                                      AppColors.cerulean.withValues(alpha: 0.3),
                                 ),
                               ),
                               child: const Center(

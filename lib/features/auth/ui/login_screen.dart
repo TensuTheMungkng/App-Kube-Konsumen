@@ -61,209 +61,233 @@ class _LoginScreenState extends State<LoginScreen> {
       backgroundColor: AppColors.cerulean,
       body: SafeArea(
         bottom: false,
-        child: Column(
-          children: [
-            // Bagian Atas: Tombol Back & Logo
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
-              child: Row(
-                children: [
-                  IconButton(
-                    icon: const Icon(
-                      Icons.arrow_back_ios_new,
-                      color: AppColors.white,
-                      size: 20,
-                    ),
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                ],
-              ),
-            ),
-            Image.asset(
-              'assets/images/logo-icon.png',
-              height: 64,
-              fit: BoxFit.contain,
-            ),
-            const SizedBox(height: 32),
-
-            // Bagian Bawah: Card Form Putih
-            Expanded(
-              child: Container(
-                width: double.infinity,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-                decoration: const BoxDecoration(
-                  color: AppColors.white,
-                  borderRadius: BorderRadius.only(
-                    topLeft: Radius.circular(32),
-                    topRight: Radius.circular(32),
-                  ),
-                ),
-                child: SingleChildScrollView(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                child: IntrinsicHeight(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Masuk',
-                        style: TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w900,
-                          color: AppColors.black100,
+                      // Bagian Atas: Tombol Back & Logo
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 16,
+                        ),
+                        child: Row(
+                          children: [
+                            if (Navigator.canPop(context))
+                              IconButton(
+                                icon: const Icon(
+                                  Icons.arrow_back_ios_new,
+                                  color: AppColors.white,
+                                  size: 20,
+                                ),
+                                onPressed: () => Navigator.pop(context),
+                              )
+                            else
+                              const SizedBox(height: 48),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Selamat datang kembali! Silakan masukkan detail akun Anda untuk melanjutkan.',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: AppColors.black50,
-                          height: 1.5,
-                        ),
+                      Image.asset(
+                        'assets/images/logo-icon.png',
+                        height: 64,
+                        fit: BoxFit.contain,
                       ),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 32),
 
-                      // Input Email
-                      _buildTextField(
-                        controller: _emailController,
-                        label: 'Email',
-                        hint: 'nama@gmail.com',
-                        icon: Icons.email_outlined,
-                        keyboardType: TextInputType.emailAddress,
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Input Password
-                      _buildPasswordField(
-                        controller: _passwordController,
-                        label: 'Kata Sandi',
-                        hint: '••••••••',
-                        isVisible: _isPasswordVisible,
-                        onVisibilityChanged: () {
-                          setState(
-                              () => _isPasswordVisible = !_isPasswordVisible);
-                        },
-                      ),
-                      const SizedBox(height: 12),
-
-                      // Ingat Saya & Lupa Kata Sandi
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
+                      // Bagian Bawah: Card Form Putih
+                      Expanded(
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.fromLTRB(24, 32, 24, 36),
+                          decoration: const BoxDecoration(
+                            color: AppColors.white,
+                            borderRadius: BorderRadius.only(
+                              topLeft: Radius.circular(32),
+                              topRight: Radius.circular(32),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              SizedBox(
-                                width: 24,
-                                height: 24,
-                                child: Checkbox(
-                                  value: _isRememberMe,
-                                  activeColor: AppColors.cerulean,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                  side: const BorderSide(color: AppColors.alto),
-                                  onChanged: (val) {
-                                    setState(
-                                        () => _isRememberMe = val ?? false);
-                                  },
+                              const Text(
+                                'Masuk',
+                                style: TextStyle(
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.w900,
+                                  color: AppColors.black100,
                                 ),
                               ),
-                              const SizedBox(width: 8),
+                              const SizedBox(height: 8),
                               const Text(
-                                'Ingat saya',
+                                'Selamat datang kembali! Silakan masukkan detail akun Anda untuk melanjutkan.',
                                 style: TextStyle(
-                                  fontSize: 12,
-                                  color: AppColors.black70,
+                                  fontSize: 13,
+                                  color: AppColors.black50,
+                                  height: 1.5,
                                 ),
+                              ),
+                              const SizedBox(height: 24),
+
+                              // Input Email
+                              _buildTextField(
+                                controller: _emailController,
+                                label: 'Email',
+                                hint: 'nama@gmail.com',
+                                icon: Icons.email_outlined,
+                                keyboardType: TextInputType.emailAddress,
+                              ),
+                              const SizedBox(height: 16),
+
+                              // Input Password
+                              _buildPasswordField(
+                                controller: _passwordController,
+                                label: 'Kata Sandi',
+                                hint: '••••••••',
+                                isVisible: _isPasswordVisible,
+                                onVisibilityChanged: () {
+                                  setState(
+                                    () => _isPasswordVisible =
+                                        !_isPasswordVisible,
+                                  );
+                                },
+                              ),
+                              const SizedBox(height: 12),
+
+                              // Ingat Saya & Lupa Kata Sandi
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Row(
+                                    children: [
+                                      SizedBox(
+                                        width: 24,
+                                        height: 24,
+                                        child: Checkbox(
+                                          value: _isRememberMe,
+                                          activeColor: AppColors.cerulean,
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(4),
+                                          ),
+                                          side: const BorderSide(
+                                            color: AppColors.alto,
+                                          ),
+                                          onChanged: (val) {
+                                            setState(
+                                              () =>
+                                                  _isRememberMe = val ?? false,
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      const Text(
+                                        'Ingat saya',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: AppColors.black70,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  GestureDetector(
+                                    onTap: _showForgotPasswordSheet,
+                                    child: const Text(
+                                      'Lupa Kata Sandi?',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: AppColors.cerulean,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 28),
+
+                              // Tombol Masuk
+                              SizedBox(
+                                width: double.infinity,
+                                height: 48,
+                                child: ElevatedButton(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: AppColors.cerulean,
+                                    elevation: 0,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  ),
+                                  onPressed:
+                                      _isLoading ? null : _onLoginPressed,
+                                  child: _isLoading
+                                      ? const SizedBox(
+                                          width: 20,
+                                          height: 20,
+                                          child: CircularProgressIndicator(
+                                            color: AppColors.white,
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Text(
+                                          'Masuk',
+                                          style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.bold,
+                                            color: AppColors.white,
+                                          ),
+                                        ),
+                                ),
+                              ),
+                              const SizedBox(height: 24),
+
+                              // Link ke Daftar
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  const Text(
+                                    'Belum punya akun? ',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: AppColors.black50,
+                                    ),
+                                  ),
+                                  GestureDetector(
+                                    onTap: () {
+                                      Navigator.pushReplacement(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (context) =>
+                                              const RegisterScreen(),
+                                        ),
+                                      );
+                                    },
+                                    child: const Text(
+                                      'Daftar',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.bold,
+                                        color: AppColors.cerulean,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
-                          GestureDetector(
-                            onTap: _showForgotPasswordSheet,
-                            child: const Text(
-                              'Lupa Kata Sandi?',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.cerulean,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 28),
-
-                      // Tombol Masuk
-                      SizedBox(
-                        width: double.infinity,
-                        height: 48,
-                        child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.cerulean,
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          onPressed: _isLoading ? null : _onLoginPressed,
-                          child: _isLoading
-                              ? const SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    color: AppColors.white,
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Text(
-                                  'Masuk',
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppColors.white,
-                                  ),
-                                ),
                         ),
                       ),
-                      const SizedBox(height: 24),
-
-                      // Link ke Daftar
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Text(
-                            'Belum punya akun? ',
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: AppColors.black50,
-                            ),
-                          ),
-                          GestureDetector(
-                            onTap: () {
-                              Navigator.pushReplacement(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) => const RegisterScreen(),
-                                ),
-                              );
-                            },
-                            child: const Text(
-                              'Daftar',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.cerulean,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 20),
                     ],
                   ),
                 ),
               ),
-            ),
-          ],
+            );
+          },
         ),
       ),
     );
@@ -440,6 +464,7 @@ class _ForgotPasswordSheetState extends State<_ForgotPasswordSheet> {
         bottom: MediaQuery.of(context).viewInsets.bottom + 24,
       ),
       child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,

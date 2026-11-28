@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:kube/core/config/supabase_config.dart';
+import 'package:kube/core/services/realtime_notification.dart';
 import 'package:kube/theme/app_colors.dart';
 import 'package:kube/features/auth/service/auth_service.dart';
 import 'package:kube/features/auth/ui/splash_screen.dart';
@@ -19,6 +20,15 @@ Future<void> main() async {
     url: SupabaseConfig.url,
     publishableKey: SupabaseConfig.publishableKey,
   );
+
+  // Inisialisasi notifikasi lokal & minta izin notifikasi Android 13+
+  await RealtimeNotificationService.initialize();
+
+  // Jika user sudah dalam keadaan login saat aplikasi dibuka, langsung jalankan listener
+  final currentUser = AuthService.currentUser;
+  if (currentUser != null) {
+    RealtimeNotificationService.startListeningForUser(currentUser.id);
+  }
 
   runApp(const MyApp());
 }
@@ -38,7 +48,16 @@ class _MyAppState extends State<MyApp> {
   void initState() {
     super.initState();
     _authSubscription = AuthService.authStateChanges.listen((data) {
-      if (data.event == AuthChangeEvent.passwordRecovery) {
+      final user = data.session?.user;
+
+      if (data.event == AuthChangeEvent.signedIn ||
+          data.event == AuthChangeEvent.tokenRefreshed) {
+        if (user != null) {
+          RealtimeNotificationService.startListeningForUser(user.id);
+        }
+      } else if (data.event == AuthChangeEvent.signedOut) {
+        RealtimeNotificationService.stopListening();
+      } else if (data.event == AuthChangeEvent.passwordRecovery) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           _showNewPasswordDialog();
         });

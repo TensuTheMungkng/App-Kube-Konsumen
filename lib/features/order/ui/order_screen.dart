@@ -35,9 +35,12 @@ class _OrderScreenState extends State<OrderScreen> {
   String? _selectedAddressId;
   List _savedAddresses = [];
 
+  // Privilege UMKM
+  bool _isActiveUmkm = false;
+  bool _isPendingUmkm = false;
+
   List _products = [];
-  List _paymentMethods = [];
-  Map<String, dynamic>? _selectedPaymentMethod;
+  Map<String, dynamic>? _defaultPaymentMethod;
   final Map<dynamic, int> _quantities = {};
   bool _isLoadingData = true;
   bool _isSubmitting = false;
@@ -50,11 +53,16 @@ class _OrderScreenState extends State<OrderScreen> {
         !_selectedAddressText.startsWith('Gagal memuat');
   }
 
-  /// Cek apakah masih ada minimal 1 produk yang memiliki stok > 0
+  /// Cek apakah masih ada minimal 1 produk yang stoknya mencukupi minimal order
   bool get _hasAnyStockAvailable {
     for (final p in _products) {
-      final stock = (p['stock'] as num?)?.toInt() ?? 0;
-      if (stock > 0) return true;
+      final map = Map<String, dynamic>.from(p as Map);
+      final stock = (map['stock'] as num?)?.toInt() ?? 0;
+      final minOrder = OrderService.resolveMinOrderQty(
+        map,
+        isActiveUmkm: _isActiveUmkm,
+      );
+      if (stock >= minOrder && stock > 0) return true;
     }
     return false;
   }
@@ -62,7 +70,6 @@ class _OrderScreenState extends State<OrderScreen> {
   @override
   void initState() {
     super.initState();
-    // Pre-fill kuantitas dan catatan jika masuk lewat tombol "Pesan Lagi"
     if (widget.initialQuantities != null) {
       _quantities.addAll(widget.initialQuantities!);
     }
@@ -91,14 +98,26 @@ class _OrderScreenState extends State<OrderScreen> {
 
   Future<void> _loadInitialData() async {
     setState(() => _isLoadingData = true);
+    await _loadUserPrivilege();
     await Future.wait([
       _loadUserAndAddresses(),
       _loadProducts(),
-      _loadPaymentMethods(),
+      _loadDefaultPaymentMethod(),
     ]);
     if (mounted) {
       setState(() => _isLoadingData = false);
     }
+  }
+
+  Future<void> _loadUserPrivilege() async {
+    try {
+      final priv = await OrderService.getUserOrderPrivilege();
+      if (!mounted) return;
+      setState(() {
+        _isActiveUmkm = priv['is_active_umkm'] == true;
+        _isPendingUmkm = priv['is_pending_umkm'] == true;
+      });
+    } catch (_) {}
   }
 
   Future<void> _loadUserAndAddresses() async {
@@ -137,7 +156,6 @@ class _OrderScreenState extends State<OrderScreen> {
 
     final List combined = [];
 
-    // Cari apakah alamat utama profil juga tersimpan di tabel consumer_addresses
     Map<String, dynamic>? matchingPrimaryRow;
     if (primaryAddress.isNotEmpty) {
       for (final item in extraAddresses) {
@@ -189,7 +207,6 @@ class _OrderScreenState extends State<OrderScreen> {
       _savedAddresses = combined;
 
       if (combined.isNotEmpty) {
-        // Jika datang dari "Pesan Lagi" dan punya alamat sebelumnya, cocokkan dulu
         final targetAddr = widget.initialAddress?.trim();
         int chosenIndex = -1;
 
@@ -228,11 +245,21 @@ class _OrderScreenState extends State<OrderScreen> {
       setState(() {
         _products = list;
         for (final p in _products) {
-          final id = p['id'];
-          final stock = (p['stock'] as num?)?.toInt() ?? 0;
+          final map = Map<String, dynamic>.from(p as Map);
+          final id = map['id'];
+          final stock = (map['stock'] as num?)?.toInt() ?? 0;
+          final minOrder = OrderService.resolveMinOrderQty(
+            map,
+            isActiveUmkm: _isActiveUmkm,
+          );
           final currentQty = _quantities[id] ?? 0;
-          if (currentQty > stock) {
-            _quantities[id] = stock > 0 ? stock : 0;
+
+          if (stock < minOrder || stock <= 0) {
+            _quantities[id] = 0;
+          } else if (currentQty > stock) {
+            _quantities[id] = stock;
+          } else if (currentQty > 0 && currentQty < minOrder) {
+            _quantities[id] = minOrder;
           } else {
             _quantities.putIfAbsent(id, () => 0);
           }
@@ -241,31 +268,34 @@ class _OrderScreenState extends State<OrderScreen> {
     } catch (_) {}
   }
 
-  Future<void> _loadPaymentMethods() async {
+  Future<void> _loadDefaultPaymentMethod() async {
     try {
       final list = await OrderService.getPaymentMethods();
       if (!mounted) return;
-      setState(() {
-        _paymentMethods = list;
-        if (_paymentMethods.isNotEmpty) {
-          _selectedPaymentMethod =
-              Map<String, dynamic>.from(_paymentMethods.first);
-        }
-      });
+      if (list.isNotEmpty) {
+        setState(() {
+          _defaultPaymentMethod = Map<String, dynamic>.from(list.first);
+        });
+      }
     } catch (_) {}
   }
 
-  /// Dialog input langsung jumlah sak (misal ketik 20 langsung lompat ke 20)
   void _showDirectQuantityDialog({
     required dynamic productId,
     required String productName,
     required int stock,
+    required int minOrder,
+    required double unitWeightKg,
     required int currentQty,
   }) {
-    if (stock <= 0) return;
+    if (stock <= 0 || stock < minOrder) return;
     final qtyCtrl = TextEditingController(
       text: currentQty > 0 ? currentQty.toString() : '',
     );
+
+    final weightStr = unitWeightKg % 1 == 0
+        ? unitWeightKg.toInt().toString()
+        : unitWeightKg.toString();
 
     showDialog(
       context: context,
@@ -287,7 +317,9 @@ class _OrderScreenState extends State<OrderScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Masukkan jumlah sak yang diinginkan (maks. $stock sak):',
+                minOrder > 1
+                    ? 'Masukkan jumlah sak (1 sak = $weightStr kg, min. $minOrder sak, maks. $stock sak):'
+                    : 'Masukkan jumlah sak yang diinginkan (1 sak = $weightStr kg, maks. $stock sak):',
                 style: const TextStyle(fontSize: 12, color: AppColors.black70),
               ),
               const SizedBox(height: 12),
@@ -302,7 +334,7 @@ class _OrderScreenState extends State<OrderScreen> {
                   color: AppColors.cerulean,
                 ),
                 decoration: InputDecoration(
-                  hintText: 'Contoh: 20',
+                  hintText: 'Contoh: ${minOrder > 1 ? minOrder : 20}',
                   suffixText: 'sak',
                   filled: true,
                   fillColor: const Color(0xFFF8FAFC),
@@ -316,20 +348,13 @@ class _OrderScreenState extends State<OrderScreen> {
                   ),
                 ),
                 onSubmitted: (_) {
-                  final parsed = int.tryParse(qtyCtrl.text.trim()) ?? 0;
-                  final clamped = parsed.clamp(0, stock);
-                  setState(() => _quantities[productId] = clamped);
-                  Navigator.pop(dialogCtx);
-                  if (parsed > stock) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          'Jumlah disesuaikan ke stok maksimal ($stock sak).',
-                        ),
-                        backgroundColor: Colors.orange[800],
-                      ),
-                    );
-                  }
+                  _applyDirectQuantity(
+                    dialogCtx: dialogCtx,
+                    rawText: qtyCtrl.text.trim(),
+                    productId: productId,
+                    stock: stock,
+                    minOrder: minOrder,
+                  );
                 },
               ),
             ],
@@ -351,20 +376,13 @@ class _OrderScreenState extends State<OrderScreen> {
                 elevation: 0,
               ),
               onPressed: () {
-                final parsed = int.tryParse(qtyCtrl.text.trim()) ?? 0;
-                final clamped = parsed.clamp(0, stock);
-                setState(() => _quantities[productId] = clamped);
-                Navigator.pop(dialogCtx);
-                if (parsed > stock) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        'Jumlah disesuaikan ke stok maksimal ($stock sak).',
-                      ),
-                      backgroundColor: Colors.orange[800],
-                    ),
-                  );
-                }
+                _applyDirectQuantity(
+                  dialogCtx: dialogCtx,
+                  rawText: qtyCtrl.text.trim(),
+                  productId: productId,
+                  stock: stock,
+                  minOrder: minOrder,
+                );
               },
               child: const Text(
                 'Terapkan',
@@ -378,6 +396,50 @@ class _OrderScreenState extends State<OrderScreen> {
         );
       },
     );
+  }
+
+  void _applyDirectQuantity({
+    required BuildContext dialogCtx,
+    required String rawText,
+    required dynamic productId,
+    required int stock,
+    required int minOrder,
+  }) {
+    final parsed = int.tryParse(rawText) ?? 0;
+    Navigator.pop(dialogCtx);
+
+    if (parsed <= 0) {
+      setState(() => _quantities[productId] = 0);
+      return;
+    }
+
+    if (parsed < minOrder) {
+      setState(() => _quantities[productId] = minOrder);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Minimal pemesanan mitra UMKM adalah $minOrder sak. Jumlah disesuaikan ke $minOrder sak.',
+          ),
+          backgroundColor: Colors.orange[800],
+        ),
+      );
+      return;
+    }
+
+    if (parsed > stock) {
+      setState(() => _quantities[productId] = stock);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Jumlah disesuaikan ke stok maksimal ($stock sak).',
+          ),
+          backgroundColor: Colors.orange[800],
+        ),
+      );
+      return;
+    }
+
+    setState(() => _quantities[productId] = parsed);
   }
 
   Future<void> _openAddressForm({
@@ -726,13 +788,29 @@ class _OrderScreenState extends State<OrderScreen> {
     return total;
   }
 
+  double get _totalWeightKg {
+    double total = 0;
+    for (final p in _products) {
+      final map = Map<String, dynamic>.from(p as Map);
+      final id = map['id'];
+      final qty = _quantities[id] ?? 0;
+      final weight = (map['unit_weight_kg'] as num?)?.toDouble() ?? 10.0;
+      total += qty * weight;
+    }
+    return total;
+  }
+
   num get _totalPrice {
     num total = 0;
     for (final p in _products) {
-      final id = p['id'];
+      final map = Map<String, dynamic>.from(p as Map);
+      final id = map['id'];
       final qty = _quantities[id] ?? 0;
-      final price = (p['price'] as num?) ?? 0;
-      total += qty * price;
+      final effectivePrice = OrderService.resolveEffectiveUnitPrice(
+        map,
+        isActiveUmkm: _isActiveUmkm,
+      );
+      total += qty * effectivePrice;
     }
     return total;
   }
@@ -759,50 +837,67 @@ class _OrderScreenState extends State<OrderScreen> {
       return;
     }
 
-    if (_selectedPaymentMethod == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Pilih metode pembayaran terlebih dahulu'),
-          backgroundColor: Colors.red,
-        ),
-      );
-      return;
-    }
-
     setState(() => _isSubmitting = true);
     try {
+      Map<String, dynamic>? initialPayment = _defaultPaymentMethod;
+      if (initialPayment == null) {
+        final methods = await OrderService.getPaymentMethods();
+        if (methods.isNotEmpty) {
+          initialPayment = Map<String, dynamic>.from(methods.first);
+          _defaultPaymentMethod = initialPayment;
+        }
+      }
+
+      if (initialPayment == null) {
+        throw Exception('Metode pembayaran belum tersedia di sistem.');
+      }
+
       final List selectedItemsPayload = [];
       final List summaryItems = [];
 
       for (final p in _products) {
-        final id = p['id'];
+        final map = Map<String, dynamic>.from(p as Map);
+        final id = map['id'];
         final qty = _quantities[id] ?? 0;
-        final stock = (p['stock'] as num?)?.toInt() ?? 0;
+        final stock = (map['stock'] as num?)?.toInt() ?? 0;
+        final minOrder = OrderService.resolveMinOrderQty(
+          map,
+          isActiveUmkm: _isActiveUmkm,
+        );
+
         if (qty > 0) {
-          if (qty > stock) {
+          if (qty < minOrder) {
             throw Exception(
-              'Jumlah "${p['name']}" melebihi stok tersisa ($stock sak).',
+              'Minimal pemesanan mitra UMKM untuk "${map['name']}" adalah $minOrder sak.',
             );
           }
-          final price = (p['price'] as num?) ?? 0;
-          final subtotal = qty * price;
+          if (qty > stock) {
+            throw Exception(
+              'Jumlah "${map['name']}" melebihi stok tersisa ($stock sak).',
+            );
+          }
+          final effectivePrice = OrderService.resolveEffectiveUnitPrice(
+            map,
+            isActiveUmkm: _isActiveUmkm,
+          );
+          final subtotal = qty * effectivePrice;
           selectedItemsPayload.add({
             'product_id': id,
             'quantity': qty,
-            'price_per_unit': price,
+            'price_per_unit': effectivePrice,
             'subtotal': subtotal,
           });
           summaryItems.add({
-            'name': p['name'],
+            'name': map['name'],
             'unit': 'sak',
             'quantity': qty,
-            'price_per_unit': price,
+            'price_per_unit': effectivePrice,
             'subtotal': subtotal,
           });
         }
       }
 
-      final paymentMethodId = _selectedPaymentMethod!['id'] as int;
+      final paymentMethodId = initialPayment['id'];
       final notesText = _notesController.text.trim();
       final orderTotal = _totalPrice;
 
@@ -819,8 +914,7 @@ class _OrderScreenState extends State<OrderScreen> {
 
       if (!mounted) return;
 
-      final selectedPaymentCopy =
-          Map<String, dynamic>.from(_selectedPaymentMethod!);
+      final selectedPaymentCopy = Map<String, dynamic>.from(initialPayment);
 
       setState(() {
         for (final key in _quantities.keys) {
@@ -844,8 +938,9 @@ class _OrderScreenState extends State<OrderScreen> {
             deliveryScheduleLabel: 'Pengiriman Instan (Hari Ini)',
             paymentMethod: selectedPaymentCopy,
             orderedItems: summaryItems,
-            totalAmount: orderTotal,
+            totalAmount: (createdOrder['total_amount'] as num?) ?? orderTotal,
             notes: notesText.isEmpty ? null : notesText,
+            isActiveUmkm: _isActiveUmkm,
           ),
         ),
       );
@@ -867,14 +962,15 @@ class _OrderScreenState extends State<OrderScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final currentPaymentId = _selectedPaymentMethod?['id'];
-    final currentPaymentName =
-        (_selectedPaymentMethod?['name'] ?? 'Pilih Metode').toString();
     final bool needsAddress = !_isLoadingData && !_hasValidAddress;
     final bool allOutOfStock =
         !_isLoadingData && _products.isNotEmpty && !_hasAnyStockAvailable;
     final bool canOrder =
         _totalBag > 0 && !_isSubmitting && _hasAnyStockAvailable;
+
+    final weightDisplay = _totalWeightKg % 1 == 0
+        ? _totalWeightKg.toInt().toString()
+        : _totalWeightKg.toStringAsFixed(1);
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -904,7 +1000,8 @@ class _OrderScreenState extends State<OrderScreen> {
           color: AppColors.cerulean,
           onRefresh: _loadInitialData,
           child: ListView(
-            padding: const EdgeInsets.all(20),
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 40),
             children: [
               // Info Layanan Pengiriman Instan
               Container(
@@ -981,6 +1078,81 @@ class _OrderScreenState extends State<OrderScreen> {
                   ],
                 ),
               ),
+
+              // Banner Status Harga & Tempo Khusus UMKM
+              if (!_isLoadingData && _isActiveUmkm) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF10B981).withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: const Color(0xFF10B981).withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(
+                        Icons.verified_rounded,
+                        color: Color(0xFF059669),
+                        size: 18,
+                      ),
+                      SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Akun Mitra UMKM Aktif: Berlaku harga grosir UMKM & opsi pembayaran Tempo (DP 50%).',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF065F46),
+                            height: 1.35,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ] else if (!_isLoadingData && _isPendingUmkm) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.orange.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: Colors.orange.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.hourglass_top_rounded,
+                        color: Colors.orange[800],
+                        size: 18,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Akun Mitra UMKM masih menunggu verifikasi admin. Pemesanan saat ini menggunakan harga reguler.',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.orange[900],
+                            height: 1.35,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 20),
 
               Row(
@@ -1178,7 +1350,7 @@ class _OrderScreenState extends State<OrderScreen> {
                       SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          'Semua stok es batu kristal sedang habis. Pemesanan sementara ditutup hingga stok tersedia kembali.',
+                          'Stok es batu kristal sedang tidak tersedia atau belum mencukupi minimal pemesanan.',
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
@@ -1215,38 +1387,76 @@ class _OrderScreenState extends State<OrderScreen> {
                 )
               else
                 ..._products.map((product) {
-                  final id = product['id'];
-                  final name = (product['name'] ?? 'Es Kristal').toString();
-                  final desc = (product['description'] ??
-                          'Kualitas higienis & tahan lama')
-                      .toString();
-                  final price = (product['price'] as num?) ?? 0;
-                  final stock = (product['stock'] as num?)?.toInt() ?? 0;
+                  final map = Map<String, dynamic>.from(product as Map);
+                  final id = map['id'];
+                  final name = (map['name'] ?? 'Es Kristal').toString();
+                  final regularPrice = (map['price'] as num?) ?? 0;
+                  final umkmPrice = (map['umkm_price'] as num?) ?? 0;
+                  final hasUmkmDiscount =
+                      _isActiveUmkm && umkmPrice > 0 && umkmPrice != regularPrice;
+                  final effectivePrice = OrderService.resolveEffectiveUnitPrice(
+                    map,
+                    isActiveUmkm: _isActiveUmkm,
+                  );
+                  final minOrder = OrderService.resolveMinOrderQty(
+                    map,
+                    isActiveUmkm: _isActiveUmkm,
+                  );
+                  final unitWeightKg =
+                      (map['unit_weight_kg'] as num?)?.toDouble() ?? 10.0;
+                  final weightLabel = unitWeightKg % 1 == 0
+                      ? unitWeightKg.toInt().toString()
+                      : unitWeightKg.toString();
+
+                  final stock = (map['stock'] as num?)?.toInt() ?? 0;
                   final qty = _quantities[id] ?? 0;
 
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: _buildProductCard(
                       title: name,
-                      subtitle: desc,
-                      price: _formatRupiah(price),
-                      unit: 'sak',
+                      effectivePrice: _formatRupiah(effectivePrice),
+                      regularPrice:
+                          hasUmkmDiscount ? _formatRupiah(regularPrice) : null,
+                      isUmkmPriceApplied:
+                          _isActiveUmkm && umkmPrice > 0,
+                      minOrder: minOrder,
+                      unit: 'sak ($weightLabel kg)',
+                      stockUnit: 'sak',
                       stock: stock,
                       quantity: qty,
                       onTapQuantity: () => _showDirectQuantityDialog(
                         productId: id,
                         productName: name,
                         stock: stock,
+                        minOrder: minOrder,
+                        unitWeightKg: unitWeightKg,
                         currentQty: qty,
                       ),
                       onDecrement: () {
-                        if (qty > 0) {
+                        if (qty <= 0) return;
+                        if (qty <= minOrder) {
+                          setState(() => _quantities[id] = 0);
+                        } else {
                           setState(() => _quantities[id] = qty - 1);
                         }
                       },
                       onIncrement: () {
-                        if (stock <= 0) return;
-                        if (qty < stock) {
+                        if (stock <= 0 || stock < minOrder) return;
+                        if (qty == 0) {
+                          setState(() => _quantities[id] = minOrder);
+                          if (minOrder > 1) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Minimal pemesanan mitra UMKM untuk $name adalah $minOrder sak.',
+                                ),
+                                duration: const Duration(seconds: 2),
+                                backgroundColor: AppColors.cerulean,
+                              ),
+                            );
+                          }
+                        } else if (qty < stock) {
                           setState(() => _quantities[id] = qty + 1);
                         } else {
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -1264,88 +1474,6 @@ class _OrderScreenState extends State<OrderScreen> {
                   );
                 }),
               const SizedBox(height: 8),
-
-              const Text(
-                'METODE PEMBAYARAN',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.black50,
-                  letterSpacing: 0.5,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.alto),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.account_balance_wallet_outlined,
-                            color: AppColors.cerulean,
-                            size: 20,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              currentPaymentName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.black100,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (_paymentMethods.isNotEmpty)
-                      DropdownButton<dynamic>(
-                        value: currentPaymentId,
-                        underline: const SizedBox(),
-                        icon: const Icon(
-                          Icons.keyboard_arrow_down,
-                          color: AppColors.cerulean,
-                        ),
-                        items: _paymentMethods.map((m) {
-                          return DropdownMenuItem<dynamic>(
-                            value: m['id'],
-                            child: Text(
-                              (m['name'] ?? '').toString(),
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                          );
-                        }).toList(),
-                        onChanged: (selectedId) {
-                          if (selectedId == null) return;
-                          for (final m in _paymentMethods) {
-                            if (m['id'] == selectedId) {
-                              setState(() {
-                                _selectedPaymentMethod =
-                                    Map<String, dynamic>.from(m);
-                              });
-                              break;
-                            }
-                          }
-                        },
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 20),
 
               const Text(
                 'CATATAN PENGIRIMAN (OPSIONAL)',
@@ -1410,7 +1538,7 @@ class _OrderScreenState extends State<OrderScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'TOTAL PESANAN ($_totalBag Sak)',
+                        'TOTAL PESANAN ($_totalBag Sak · $weightDisplay Kg)',
                         style: const TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.bold,
@@ -1472,17 +1600,21 @@ class _OrderScreenState extends State<OrderScreen> {
 
   Widget _buildProductCard({
     required String title,
-    required String subtitle,
-    required String price,
+    required String effectivePrice,
+    String? regularPrice,
+    required bool isUmkmPriceApplied,
+    required int minOrder,
     required String unit,
+    required String stockUnit,
     required int stock,
     required int quantity,
     required VoidCallback onTapQuantity,
     required VoidCallback onDecrement,
     required VoidCallback onIncrement,
   }) {
-    final bool isOutOfStock = stock <= 0;
-    final bool isLowStock = stock > 0 && stock <= 5;
+    final bool isInsufficientForMin = stock > 0 && stock < minOrder;
+    final bool isOutOfStock = stock <= 0 || isInsufficientForMin;
+    final bool isLowStock = !isOutOfStock && stock <= (minOrder + 5);
     final bool canIncrement = !isOutOfStock && quantity < stock;
 
     final Color badgeBgColor = isOutOfStock
@@ -1497,11 +1629,13 @@ class _OrderScreenState extends State<OrderScreen> {
             ? Colors.orange[800]!
             : const Color(0xFF059669);
 
-    final String stockLabel = isOutOfStock
+    final String stockLabel = stock <= 0
         ? 'Stok Habis'
-        : isLowStock
-            ? 'Sisa $stock $unit'
-            : 'Stok: $stock $unit';
+        : isInsufficientForMin
+            ? 'Stok < Min ($stock/$minOrder)'
+            : isLowStock
+                ? 'Sisa $stock $stockUnit'
+                : 'Stok: $stock $stockUnit';
 
     return Opacity(
       opacity: isOutOfStock ? 0.65 : 1.0,
@@ -1572,20 +1706,68 @@ class _OrderScreenState extends State<OrderScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: AppColors.black50,
+                  if (isUmkmPriceApplied || minOrder > 1) ...[
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        if (isUmkmPriceApplied)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.pattensBlue,
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            child: const Text(
+                              'Harga Mitra UMKM',
+                              style: TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.cerulean,
+                              ),
+                            ),
+                          ),
+                        if (minOrder > 1)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.orange.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            child: Text(
+                              'Min. $minOrder $stockUnit',
+                              style: TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.orange[800],
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 4),
+                  ],
+                  const SizedBox(height: 5),
+                  if (regularPrice != null)
+                    Text(
+                      'Rp. $regularPrice',
+                      style: const TextStyle(
+                        fontSize: 10,
+                        decoration: TextDecoration.lineThrough,
+                        color: AppColors.black50,
+                      ),
+                    ),
                   Text.rich(
                     TextSpan(
                       children: [
                         TextSpan(
-                          text: 'Rp. $price ',
+                          text: 'Rp. $effectivePrice ',
                           style: GoogleFonts.inter(
                             fontSize: 13,
                             fontWeight: FontWeight.bold,

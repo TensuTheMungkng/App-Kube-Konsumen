@@ -45,8 +45,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
     await _loadNotifications();
   }
 
-  /// Cari pesanan berdasarkan numeric id ATAU order_code (misal "KUBE-20261119-895056")
-  /// Jika reference_id kosong/tidak ketemu, ekstrak kode "KUBE-..." dari judul/pesan notifikasi.
+  
   Future? _resolveOrderFromNotification(
     Map<String, dynamic> notif,
   ) async {
@@ -159,12 +158,13 @@ class _NotificationScreenState extends State<NotificationScreen> {
                   .maybeSingle();
             }
 
-            final vehicle = (prof?['vehicle_type'] ?? 'Armada Kube').toString().trim();
+            final vehicle =
+                (prof?['vehicle_type'] ?? 'Armada Kube').toString().trim();
             final plate = (prof?['license_plate'] ?? '').toString().trim();
             courierSubtitle = plate.isNotEmpty ? '$vehicle - $plate' : vehicle;
           }
 
-          // 2. Fallback: ambil courier_user_id langsung dari chat_messages order ini jika belum dapat
+          // 2. Fallback: ambil courier_user_id & sender_name dari chat_messages order ini jika belum dapat
           if (courierUserId == null || courierUserId.isEmpty) {
             final lastMsg = await client
                 .from('chat_messages')
@@ -174,8 +174,16 @@ class _NotificationScreenState extends State<NotificationScreen> {
                 .order('created_at', ascending: false)
                 .limit(1)
                 .maybeSingle();
-            if (lastMsg != null && lastMsg['courier_user_id'] != null) {
-              courierUserId = lastMsg['courier_user_id'].toString();
+            if (lastMsg != null) {
+              if (lastMsg['courier_user_id'] != null) {
+                courierUserId = lastMsg['courier_user_id'].toString();
+              }
+              final msgSenderName =
+                  (lastMsg['sender_name'] ?? '').toString().trim();
+              if (msgSenderName.isNotEmpty &&
+                  (lastMsg['sender_role'] ?? '').toString() == 'courier') {
+                courierName = msgSenderName;
+              }
             }
           }
 
@@ -314,151 +322,170 @@ class _NotificationScreenState extends State<NotificationScreen> {
             ),
         ],
       ),
-      body: RefreshIndicator(
-        color: AppColors.cerulean,
-        onRefresh: _loadNotifications,
-        child: _isLoading
-            ? const Center(
-                child: CircularProgressIndicator(color: AppColors.cerulean),
-              )
-            : _notifications.isEmpty
-                ? ListView(
-                    children: const [
-                      SizedBox(height: 140),
-                      Icon(
-                        Icons.notifications_off_outlined,
-                        size: 56,
-                        color: AppColors.alto,
-                      ),
-                      SizedBox(height: 12),
-                      Center(
-                        child: Text(
-                          'Belum ada notifikasi',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.black70,
-                          ),
-                        ),
-                      ),
-                      SizedBox(height: 4),
-                      Center(
-                        child: Text(
-                          'Info status pesanan & pesan baru akan muncul di sini.',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppColors.black50,
-                          ),
-                        ),
-                      ),
-                    ],
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: _notifications.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 10),
-                    itemBuilder: (_, index) {
-                      final notif = _notifications[index];
-                      final bool isRead = notif['is_read'] == true;
-                      final String category =
-                          (notif['category'] ?? 'order').toString();
-                      final String title =
-                          (notif['title'] ?? 'Notifikasi').toString();
-                      final String message =
-                          (notif['message'] ?? '').toString();
-                      final String timeAgo =
-                          _formatTimeAgo(notif['created_at']?.toString());
-                      final Color iconColor = _getCategoryColor(category);
-
-                      return InkWell(
-                        onTap: () => _onTapNotification(notif),
-                        borderRadius: BorderRadius.circular(14),
-                        child: Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: isRead
-                                ? AppColors.white
-                                : AppColors.pattensBlue.withValues(alpha: 0.45),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: isRead
-                                  ? AppColors.alto
-                                  : AppColors.cerulean.withValues(alpha: 0.4),
+      body: SafeArea(
+        child: RefreshIndicator(
+          color: AppColors.cerulean,
+          onRefresh: _loadNotifications,
+          child: _isLoading
+              ? const Center(
+                  child: CircularProgressIndicator(color: AppColors.cerulean),
+                )
+              : _notifications.isEmpty
+                  ? LayoutBuilder(
+                      builder: (context, constraints) {
+                        return SingleChildScrollView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minHeight: constraints.maxHeight,
                             ),
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(
-                                  color: iconColor.withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Icon(
-                                  _getCategoryIcon(category),
-                                  color: iconColor,
-                                  size: 20,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
+                            child: const Center(
+                              child: Padding(
+                                padding: EdgeInsets.all(24),
                                 child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            title,
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: isRead
-                                                  ? FontWeight.w600
-                                                  : FontWeight.bold,
-                                              color: AppColors.black100,
-                                            ),
-                                          ),
-                                        ),
-                                        if (!isRead)
-                                          Container(
-                                            width: 8,
-                                            height: 8,
-                                            margin:
-                                                const EdgeInsets.only(left: 6),
-                                            decoration: const BoxDecoration(
-                                              color: Colors.red,
-                                              shape: BoxShape.circle,
-                                            ),
-                                          ),
-                                      ],
+                                    Icon(
+                                      Icons.notifications_off_outlined,
+                                      size: 56,
+                                      color: AppColors.alto,
                                     ),
-                                    const SizedBox(height: 4),
+                                    SizedBox(height: 12),
                                     Text(
-                                      message,
-                                      style: const TextStyle(
-                                        fontSize: 12,
+                                      'Belum ada notifikasi',
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.bold,
                                         color: AppColors.black70,
-                                        height: 1.35,
                                       ),
                                     ),
-                                    const SizedBox(height: 6),
+                                    SizedBox(height: 4),
                                     Text(
-                                      timeAgo,
-                                      style: const TextStyle(
-                                        fontSize: 10,
+                                      'Info status pesanan & pesan baru akan muncul di sini.',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        fontSize: 12,
                                         color: AppColors.black50,
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
-                            ],
+                            ),
                           ),
-                        ),
-                      );
-                    },
-                  ),
+                        );
+                      },
+                    )
+                  : ListView.separated(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                      itemCount: _notifications.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 10),
+                      itemBuilder: (_, index) {
+                        final notif = _notifications[index];
+                        final bool isRead = notif['is_read'] == true;
+                        final String category =
+                            (notif['category'] ?? 'order').toString();
+                        final String title =
+                            (notif['title'] ?? 'Notifikasi').toString();
+                        final String message =
+                            (notif['message'] ?? '').toString();
+                        final String timeAgo =
+                            _formatTimeAgo(notif['created_at']?.toString());
+                        final Color iconColor = _getCategoryColor(category);
+
+                        return InkWell(
+                          onTap: () => _onTapNotification(notif),
+                          borderRadius: BorderRadius.circular(14),
+                          child: Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: isRead
+                                  ? AppColors.white
+                                  : AppColors.pattensBlue
+                                      .withValues(alpha: 0.45),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: isRead
+                                    ? AppColors.alto
+                                    : AppColors.cerulean.withValues(alpha: 0.4),
+                              ),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: iconColor.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Icon(
+                                    _getCategoryIcon(category),
+                                    color: iconColor,
+                                    size: 20,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              title,
+                                              style: TextStyle(
+                                                fontSize: 13,
+                                                fontWeight: isRead
+                                                    ? FontWeight.w600
+                                                    : FontWeight.bold,
+                                                color: AppColors.black100,
+                                              ),
+                                            ),
+                                          ),
+                                          if (!isRead)
+                                            Container(
+                                              width: 8,
+                                              height: 8,
+                                              margin: const EdgeInsets.only(
+                                                  left: 6),
+                                              decoration: const BoxDecoration(
+                                                color: Colors.red,
+                                                shape: BoxShape.circle,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        message,
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: AppColors.black70,
+                                          height: 1.35,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        timeAgo,
+                                        style: const TextStyle(
+                                          fontSize: 10,
+                                          color: AppColors.black50,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+        ),
       ),
     );
   }

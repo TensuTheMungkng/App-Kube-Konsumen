@@ -45,7 +45,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ? user['phone']
             : 'No. HP belum diisi';
 
-        _cafeName = (consumer['cafe_name'] != null && consumer['cafe_name'].toString().isNotEmpty)
+        _cafeName = (consumer['cafe_name'] != null &&
+                consumer['cafe_name'].toString().isNotEmpty)
             ? consumer['cafe_name']
             : 'Nama Kafe Belum Diatur';
         _address = consumer['address'] ?? '';
@@ -53,7 +54,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _longitude = (consumer['longitude'] as num?)?.toDouble();
 
         final consumerId = consumer['id'];
-        _mitraCode = consumerId != null ? 'ID #Mitra - $consumerId' : 'ID #Mitra';
+        _mitraCode =
+            consumerId != null ? 'ID #Mitra - $consumerId' : 'ID #Mitra';
       });
     } catch (e) {
       if (!mounted) return;
@@ -87,24 +89,35 @@ class _ProfileScreenState extends State<ProfileScreen> {
         backgroundColor: const Color(0xFFF8FAFC),
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new, size: 18, color: AppColors.black100),
+          icon: const Icon(
+            Icons.arrow_back_ios_new,
+            size: 18,
+            color: AppColors.black100,
+          ),
           onPressed: () => Navigator.pop(context),
         ),
         title: const Text(
           'Profile Pengguna',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.black100),
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+            color: AppColors.black100,
+          ),
         ),
         centerTitle: false,
         titleSpacing: 0,
       ),
       body: SafeArea(
         child: _isLoading
-            ? const Center(child: CircularProgressIndicator(color: AppColors.cerulean))
+            ? const Center(
+                child: CircularProgressIndicator(color: AppColors.cerulean),
+              )
             : RefreshIndicator(
                 color: AppColors.cerulean,
                 onRefresh: _loadProfile,
                 child: ListView(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 36),
                   children: [
                     const Text(
                       'Kelola Data Pengguna & Pengaturan',
@@ -121,7 +134,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         border: Border.all(color: AppColors.alto),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withOpacity(0.02),
+                            color: Colors.black.withValues(alpha: 0.02),
                             blurRadius: 10,
                             offset: const Offset(0, 4),
                           ),
@@ -134,10 +147,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             height: 56,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              border: Border.all(color: AppColors.cerulean, width: 2),
+                              border: Border.all(
+                                color: AppColors.cerulean,
+                                width: 2,
+                              ),
                             ),
                             child: const Center(
-                              child: Icon(Icons.coffee_maker_outlined, color: AppColors.cerulean, size: 28),
+                              child: Icon(
+                                Icons.coffee_maker_outlined,
+                                color: AppColors.cerulean,
+                                size: 28,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 16),
@@ -156,17 +176,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 const SizedBox(height: 4),
                                 Text(
                                   '$_fullName - $_phone',
-                                  style: const TextStyle(fontSize: 11, color: AppColors.black70),
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: AppColors.black70,
+                                  ),
                                 ),
                                 const SizedBox(height: 8),
-                                Row(
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
                                     Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
+                                      ),
                                       decoration: BoxDecoration(
                                         color: AppColors.pattensBlue,
                                         borderRadius: BorderRadius.circular(12),
-                                        border: Border.all(color: AppColors.cerulean.withOpacity(0.3)),
+                                        border: Border.all(
+                                          color: AppColors.cerulean
+                                              .withValues(alpha: 0.3),
+                                        ),
                                       ),
                                       child: const Text(
                                         'Mitra Aktif',
@@ -177,7 +209,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                         ),
                                       ),
                                     ),
-                                    const SizedBox(width: 8),
                                     Text(
                                       _mitraCode,
                                       style: const TextStyle(
@@ -218,15 +249,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           _buildMenuTile(
                             icon: Icons.person_outline_rounded,
                             title: 'Edit Profil & Kontak',
-                            subtitle: 'Ubah nama kafe, penanggung jawab & No HP',
+                            subtitle:
+                                'Ubah nama kafe, penanggung jawab & No HP',
                             onTap: () async {
                               final updated = await Navigator.push<bool>(
                                 context,
                                 MaterialPageRoute(
                                   builder: (context) => EditProfileScreen(
-                                    initialCafeName: _cafeName == 'Nama Kafe Belum Diatur' ? '' : _cafeName,
+                                    initialCafeName:
+                                        _cafeName == 'Nama Kafe Belum Diatur'
+                                            ? ''
+                                            : _cafeName,
                                     initialName: _fullName,
-                                    initialPhone: _phone == 'No. HP belum diisi' ? '' : _phone,
+                                    initialPhone:
+                                        _phone == 'No. HP belum diisi'
+                                            ? ''
+                                            : _phone,
                                     email: _email,
                                   ),
                                 ),
@@ -255,61 +293,61 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               if (updated == true) _loadProfile();
                             },
                           ),
-                          const Divider(height: 1, color: AppColors.alto),
-                          _buildMenuTile(
-                            icon: Icons.notifications_none_rounded,
-                            title: 'Pengaturan Notifikasi',
-                            subtitle: 'Atur pemberitahuan pengiriman truk',
-                            onTap: () {},
-                          ),
+                          // const Divider(height: 1, color: AppColors.alto),
+                          // _buildMenuTile(
+                          //   icon: Icons.notifications_none_rounded,
+                          //   title: 'Pengaturan Notifikasi',
+                          //   subtitle: 'Atur pemberitahuan pengiriman truk',
+                          //   onTap: () {},
+                          // ),
                         ],
                       ),
                     ),
                     const SizedBox(height: 32),
 
                     // 3. Pusat Informasi & Bantuan
-                    const Text(
-                      'PUSAT INFORMASI & BANTUAN',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.black50,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Container(
-                      decoration: BoxDecoration(
-                        color: AppColors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: AppColors.alto),
-                      ),
-                      child: Column(
-                        children: [
-                          _buildMenuTile(
-                            icon: Icons.support_agent_rounded,
-                            title: 'Pusat Bantuan & Komplain',
-                            subtitle: 'Hubungi Customer Service',
-                            onTap: () {},
-                          ),
-                          const Divider(height: 1, color: AppColors.alto),
-                          _buildMenuTile(
-                            icon: Icons.description_outlined,
-                            title: 'Syarat & Ketentuan',
-                            subtitle: 'Aturan Pemesanan & Garansi',
-                            onTap: () {},
-                          ),
-                          const Divider(height: 1, color: AppColors.alto),
-                          _buildMenuTile(
-                            icon: Icons.shield_outlined,
-                            title: 'Kebijakan Privasi',
-                            subtitle: 'Perlindungan Data Akun & Transaksi',
-                            onTap: () {},
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 32),
+                    // const Text(
+                    //   'PUSAT INFORMASI & BANTUAN',
+                    //   style: TextStyle(
+                    //     fontSize: 11,
+                    //     fontWeight: FontWeight.bold,
+                    //     color: AppColors.black50,
+                    //     letterSpacing: 0.5,
+                    //   ),
+                    // ),
+                    // const SizedBox(height: 12),
+                    // Container(
+                    //   decoration: BoxDecoration(
+                    //     color: AppColors.white,
+                    //     borderRadius: BorderRadius.circular(16),
+                    //     border: Border.all(color: AppColors.alto),
+                    //   ),
+                    //   child: Column(
+                    //     children: [
+                    //       _buildMenuTile(
+                    //         icon: Icons.support_agent_rounded,
+                    //         title: 'Pusat Bantuan & Komplain',
+                    //         subtitle: 'Hubungi Customer Service',
+                    //         onTap: () {},
+                    //       ),
+                    //       const Divider(height: 1, color: AppColors.alto),
+                    //       _buildMenuTile(
+                    //         icon: Icons.description_outlined,
+                    //         title: 'Syarat & Ketentuan',
+                    //         subtitle: 'Aturan Pemesanan & Garansi',
+                    //         onTap: () {},
+                    //       ),
+                    //       const Divider(height: 1, color: AppColors.alto),
+                    //       _buildMenuTile(
+                    //         icon: Icons.shield_outlined,
+                    //         title: 'Kebijakan Privasi',
+                    //         subtitle: 'Perlindungan Data Akun & Transaksi',
+                    //         onTap: () {},
+                    //       ),
+                    //     ],
+                    //   ),
+                    // ),
+                    // const SizedBox(height: 32),
 
                     // 4. Tombol Keluar Akun (Aktif Logout)
                     SizedBox(
@@ -319,13 +357,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         style: OutlinedButton.styleFrom(
                           backgroundColor: const Color(0xFFF1F5F9),
                           side: const BorderSide(color: AppColors.alto),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
                         onPressed: _handleLogout,
-                        child: Row(
+                        child: const Row(
                           mainAxisAlignment: MainAxisAlignment.center,
-                          children: const [
-                            Icon(Icons.logout_rounded, color: Color(0xFFDC2626), size: 20),
+                          children: [
+                            Icon(
+                              Icons.logout_rounded,
+                              color: Color(0xFFDC2626),
+                              size: 20,
+                            ),
                             SizedBox(width: 8),
                             Text(
                               'Keluar Akun',
@@ -345,10 +389,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     const Center(
                       child: Text(
                         'Versi Aplikasi Kube v4.20',
-                        style: TextStyle(fontSize: 11, color: AppColors.black50),
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: AppColors.black50,
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 24),
                   ],
                 ),
               ),
@@ -383,19 +429,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.black100),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.black100,
+                    ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     subtitle,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 11, color: AppColors.black50),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: AppColors.black50,
+                    ),
                   ),
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right_rounded, color: AppColors.cerulean, size: 24),
+            const Icon(
+              Icons.chevron_right_rounded,
+              color: AppColors.cerulean,
+              size: 24,
+            ),
           ],
         ),
       ),

@@ -134,7 +134,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final parts = items.map((item) {
       final qty = ((item['quantity'] as num?) ?? 0).toInt();
       final name = (item['product_name'] ?? 'Es Kristal').toString();
-      return '$qty Sak $name';
+      return '$qty Sak ($qty Kg) $name';
     }).toList();
     return parts.join(', ');
   }
@@ -202,7 +202,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final buffer = StringBuffer();
     buffer.writeln('REKAP TRANSAKSI KUBE ($filterName)');
     buffer.writeln('Mitra: $_ordererName');
-    buffer.writeln('Total Pesanan: ${orders.length} transaksi ($totalSacks Sak)');
+    buffer.writeln(
+        'Total Pesanan: ${orders.length} transaksi ($totalSacks Sak / $totalSacks Kg)');
     buffer.writeln('Total Nominal: Rp. ${_formatRupiah(totalSpending)}');
     buffer.writeln('-----------------------------------');
     for (final o in orders) {
@@ -299,7 +300,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
           color: AppColors.cerulean,
           onRefresh: _loadHistoryData,
           child: ListView(
-            padding: const EdgeInsets.all(20),
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 96),
             children: [
               const Text(
                 'Pantau seluruh riwayat pasokan & nota pembayaran es kristal',
